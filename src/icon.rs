@@ -1,11 +1,8 @@
 //! The Lalia icon, drawn in code so the app icon, the tray states and the
-//! overlay all share one geometry: a λ (from λαλιά) speaking two sound waves,
-//! on a rounded tile. `packaging/lalia.svg` is the same drawing as a file.
+//! overlay all share one geometry: a λ (from λαλιά) speaking one sound wave,
+//! white on a black rounded tile. `packaging/lalia.svg` is the same drawing as a file.
 
-use tiny_skia::{
-    Color, FillRule, GradientStop, LineCap, LinearGradient, Paint, PathBuilder, Pixmap, Point,
-    Shader, SpreadMode, Stroke, Transform,
-};
+use tiny_skia::{Color, FillRule, LineCap, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IconState {
@@ -21,19 +18,28 @@ pub enum IconState {
     Attention,
 }
 
-pub const BRAND_A: (u8, u8, u8) = (0x7C, 0x4D, 0xFF); // violet
-pub const BRAND_B: (u8, u8, u8) = (0x1F, 0xB6, 0xD9); // teal
+/// Ink and paper: the whole identity is black and white.
+pub const INK: (u8, u8, u8) = (0x0A, 0x0A, 0x0A);
+pub const PAPER: (u8, u8, u8) = (0xFA, 0xFA, 0xFA);
 
-fn rgb((r, g, b): (u8, u8, u8)) -> Color {
-    Color::from_rgba8(r, g, b, 255)
+fn rgb((r, g, b): (u8, u8, u8), alpha: f32) -> Color {
+    Color::from_rgba8(r, g, b, (alpha.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
+fn paint(c: (u8, u8, u8), alpha: f32) -> Paint<'static> {
+    let mut paint = Paint::default();
+    paint.set_color(rgb(c, alpha));
+    paint.anti_alias = true;
+    paint
+}
+
+/// (tile, glyph) colours for a state.
 fn palette(state: IconState) -> ((u8, u8, u8), (u8, u8, u8)) {
     match state {
-        IconState::Idle | IconState::Attention => (BRAND_A, BRAND_B),
-        IconState::Listening => ((0xFF, 0x3D, 0x71), (0xFF, 0x8A, 0x3D)),
-        IconState::Busy => ((0xF5, 0x9E, 0x0B), (0xF9, 0x73, 0x16)),
-        IconState::Paused => ((0x6B, 0x72, 0x80), (0x37, 0x41, 0x51)),
+        IconState::Idle | IconState::Attention | IconState::Paused => (INK, PAPER),
+        // Listening inverts the tile: unmistakable, still monochrome.
+        IconState::Listening => (PAPER, INK),
+        IconState::Busy => ((0x3A, 0x3A, 0x3A), PAPER),
     }
 }
 
@@ -75,35 +81,29 @@ fn arc(pb: &mut PathBuilder, cx: f32, cy: f32, r: f32, a0: f32, a1: f32) {
     }
 }
 
-/// The λ glyph as two strokes, in unit coordinates.
-fn lambda_path(s: f32) -> tiny_skia::Path {
-    let p = |x: f32, y: f32| (x * s, y * s);
-    let mut pb = PathBuilder::new();
-    let (x, y) = p(0.205, 0.245);
-    pb.move_to(x, y);
-    let (cx, cy) = p(0.305, 0.200);
-    let (x, y) = p(0.355, 0.305);
-    pb.quad_to(cx, cy, x, y);
-    let (x, y) = p(0.570, 0.775);
-    pb.line_to(x, y);
-    let (x, y) = p(0.447, 0.505);
-    pb.move_to(x, y);
-    let (x, y) = p(0.255, 0.775);
-    pb.line_to(x, y);
-    pb.finish().expect("lambda path")
-}
+// Glyph geometry in unit coordinates (keep in step with packaging/lalia.svg).
+/// The λ: a long stroke falling to the right, a short leg from its middle.
+const LONG: [(f32, f32); 2] = [(0.315, 0.255), (0.565, 0.745)];
+const SHORT: [(f32, f32); 2] = [(0.440, 0.500), (0.300, 0.745)];
+/// One sound wave leaving the λ.
+const WAVE_C: (f32, f32) = (0.490, 0.500);
+const WAVE_R: f32 = 0.225;
+const WAVE_SPAN: f32 = 38.0; // degrees each side of horizontal
 
-fn white(alpha: f32) -> Paint<'static> {
-    let mut paint = Paint::default();
-    paint.set_color(Color::from_rgba(1.0, 1.0, 1.0, alpha).unwrap_or(Color::WHITE));
-    paint.anti_alias = true;
-    paint
+fn lambda_path(s: f32) -> tiny_skia::Path {
+    let mut pb = PathBuilder::new();
+    for [a, b] in [LONG, SHORT] {
+        pb.move_to(a.0 * s, a.1 * s);
+        pb.line_to(b.0 * s, b.1 * s);
+    }
+    pb.finish().expect("lambda path")
 }
 
 fn stroke(width: f32) -> Stroke {
     Stroke {
         width,
         line_cap: LineCap::Round,
+        line_join: tiny_skia::LineJoin::Round,
         ..Stroke::default()
     }
 }
@@ -112,122 +112,98 @@ fn stroke(width: f32) -> Stroke {
 pub fn render(size: u32, state: IconState) -> Pixmap {
     let mut pm = Pixmap::new(size, size).expect("icon size");
     let s = size as f32;
-    // Small sizes get a slightly larger tile and thicker strokes to stay crisp.
+    // Tray sizes fill the square and use heavier strokes to stay crisp.
     let inset = if size <= 32 { 0.0 } else { 0.04 * s };
-    let weight = if size <= 24 { 0.125 } else { 0.105 };
-
-    let (a, b) = palette(state);
-    let mut bg = Paint {
-        anti_alias: true,
-        ..Paint::default()
+    let weight = if size <= 24 {
+        0.115
+    } else if size <= 48 {
+        0.095
+    } else {
+        0.078
     };
-    bg.shader = LinearGradient::new(
-        Point::from_xy(inset, inset),
-        Point::from_xy(s - inset, s - inset),
-        vec![
-            GradientStop::new(0.0, rgb(a)),
-            GradientStop::new(1.0, rgb(b)),
-        ],
-        SpreadMode::Pad,
-        Transform::identity(),
-    )
-    .unwrap_or(Shader::SolidColor(rgb(a)));
+    let (tile_c, glyph_c) = palette(state);
+
     let mut pb = PathBuilder::new();
     let side = s - 2.0 * inset;
     rounded_rect(&mut pb, inset, inset, side, side, side * 0.235);
     let tile = pb.finish().expect("tile path");
-    pm.fill_path(&tile, &bg, FillRule::Winding, Transform::identity(), None);
-
-    // Soft top highlight for depth (skipped at tray sizes where it muddies).
-    if size > 32 {
-        let mut gloss = Paint {
-            anti_alias: true,
-            ..Paint::default()
-        };
-        gloss.shader = LinearGradient::new(
-            Point::from_xy(0.0, inset),
-            Point::from_xy(0.0, s * 0.55),
-            vec![
-                GradientStop::new(0.0, Color::from_rgba(1.0, 1.0, 1.0, 0.18).unwrap()),
-                GradientStop::new(1.0, Color::from_rgba(1.0, 1.0, 1.0, 0.0).unwrap()),
-            ],
-            SpreadMode::Pad,
-            Transform::identity(),
-        )
-        .unwrap_or(Shader::SolidColor(Color::TRANSPARENT));
-        pm.fill_path(
+    pm.fill_path(
+        &tile,
+        &paint(tile_c, 1.0),
+        FillRule::Winding,
+        Transform::identity(),
+        None,
+    );
+    // A hairline edge keeps the black tile defined on dark backgrounds.
+    if size > 32 && tile_c == INK {
+        pm.stroke_path(
             &tile,
-            &gloss,
-            FillRule::Winding,
+            &paint(PAPER, 0.10),
+            &Stroke {
+                width: (s / 256.0).max(1.0),
+                ..Stroke::default()
+            },
             Transform::identity(),
             None,
         );
     }
 
-    let lambda_alpha = if state == IconState::Paused {
-        0.75
+    let glyph_alpha = if state == IconState::Paused {
+        0.45
     } else {
         1.0
     };
     pm.stroke_path(
         &lambda_path(s),
-        &white(lambda_alpha),
+        &paint(glyph_c, glyph_alpha),
         &stroke(weight * s),
         Transform::identity(),
         None,
     );
 
-    if state != IconState::Paused {
-        let (cx, cy) = (0.575 * s, 0.47 * s);
-        let span = 50f32.to_radians();
-        for (r, alpha) in [(0.165, 0.95), (0.275, 0.6)] {
+    if state == IconState::Paused {
+        // Pause bars where the wave would be.
+        for x in [0.660, 0.745] {
             let mut pb = PathBuilder::new();
-            arc(&mut pb, cx, cy, r * s, -span, span);
+            pb.move_to(x * s, 0.41 * s);
+            pb.line_to(x * s, 0.59 * s);
             if let Some(path) = pb.finish() {
                 pm.stroke_path(
                     &path,
-                    &white(alpha),
-                    &stroke(weight * 0.82 * s),
+                    &paint(glyph_c, 1.0),
+                    &stroke(weight * 0.85 * s),
                     Transform::identity(),
                     None,
                 );
             }
         }
-    } else {
-        // Pause bars where the waves would be.
-        for x in [0.70, 0.80] {
-            let mut pb = PathBuilder::new();
-            pb.move_to(x * s, 0.36 * s);
-            pb.line_to(x * s, 0.60 * s);
-            if let Some(path) = pb.finish() {
-                pm.stroke_path(
-                    &path,
-                    &white(0.95),
-                    &stroke(weight * 0.8 * s),
-                    Transform::identity(),
-                    None,
-                );
-            }
-        }
-    }
-
-    if state == IconState::Attention {
-        let r = 0.17 * s;
-        let (cx, cy) = (s - r - 0.01 * s, s - r - 0.01 * s);
-        if let Some(ring) = PathBuilder::from_circle(cx, cy, r) {
-            pm.fill_path(
-                &ring,
-                &white(1.0),
-                FillRule::Winding,
+    } else if state != IconState::Attention {
+        let span = WAVE_SPAN.to_radians();
+        let mut pb = PathBuilder::new();
+        arc(&mut pb, WAVE_C.0 * s, WAVE_C.1 * s, WAVE_R * s, -span, span);
+        if let Some(path) = pb.finish() {
+            pm.stroke_path(
+                &path,
+                &paint(glyph_c, 1.0),
+                &stroke(weight * s),
                 Transform::identity(),
                 None,
             );
         }
-        if let Some(dot) = PathBuilder::from_circle(cx, cy, r * 0.72) {
-            let mut p = Paint::default();
-            p.set_color_rgba8(0xF5, 0x9E, 0x0B, 255);
-            p.anti_alias = true;
-            pm.fill_path(&dot, &p, FillRule::Winding, Transform::identity(), None);
+    }
+
+    if state == IconState::Attention {
+        // A solid dot where the wave would be: "Lalia has something to say".
+        let r = 0.085 * s;
+        let (cx, cy) = (0.705 * s, 0.50 * s);
+        if let Some(dot) = PathBuilder::from_circle(cx, cy, r) {
+            pm.fill_path(
+                &dot,
+                &paint(glyph_c, 1.0),
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
         }
     }
     pm

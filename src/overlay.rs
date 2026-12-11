@@ -13,8 +13,7 @@ use std::time::{Duration, Instant};
 
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use tiny_skia::{
-    Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Pixmap, PixmapPaint, Point,
-    Rect, Shader, SpreadMode, Stroke, Transform,
+    Color, FillRule, Paint, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
 };
 #[cfg(windows)]
 #[path = "overlay/windows.rs"]
@@ -382,11 +381,10 @@ pub(crate) fn pill(x: f32, y: f32, w: f32, h: f32) -> Option<tiny_skia::Path> {
 
 pub(crate) fn accent(phase: Phase) -> (u8, u8, u8) {
     match phase {
-        Phase::Listening => (0xFF, 0x6B, 0x8B),
-        Phase::Connecting | Phase::Finishing => (0xFB, 0xBF, 0x24),
-        Phase::Done | Phase::Resumed => (0x34, 0xD3, 0x99),
-        Phase::Paused => (0x9C, 0xA3, 0xAF),
-        Phase::Error => (0xF8, 0x71, 0x71),
+        // Monochrome: live states are bright, quiet states recede.
+        Phase::Listening | Phase::Done | Phase::Resumed | Phase::Error => (0xFA, 0xFA, 0xFA),
+        Phase::Connecting | Phase::Finishing => (0xB8, 0xB8, 0xB8),
+        Phase::Paused => (0x80, 0x80, 0x80),
     }
 }
 
@@ -529,7 +527,7 @@ fn draw(pm: &mut Pixmap, fonts: &Fonts, snap: &Snapshot, icon_pm: &Pixmap, p: Dr
     if let Some(path) = pill(x0, y0, w, h) {
         pm.fill_path(
             &path,
-            &solid(rgba(0x16, 0x17, 0x20, 0.95 * a)),
+            &solid(rgba(0x0A, 0x0A, 0x0A, 0.96 * a)),
             FillRule::Winding,
             Transform::identity(),
             None,
@@ -540,7 +538,7 @@ fn draw(pm: &mut Pixmap, fonts: &Fonts, snap: &Snapshot, icon_pm: &Pixmap, p: Dr
         };
         pm.stroke_path(
             &path,
-            &solid(rgba(255, 255, 255, 0.09 * a)),
+            &solid(rgba(255, 255, 255, 0.10 * a)),
             &stroke,
             Transform::identity(),
             None,
@@ -558,7 +556,7 @@ fn draw(pm: &mut Pixmap, fonts: &Fonts, snap: &Snapshot, icon_pm: &Pixmap, p: Dr
         {
             pm.fill_path(
                 &c,
-                &solid(rgba(ar, ag, ab, (0.10 + 0.25 * p.level) * a)),
+                &solid(rgba(ar, ag, ab, (0.06 + 0.16 * p.level) * a)),
                 FillRule::Winding,
                 Transform::identity(),
                 None,
@@ -605,9 +603,9 @@ fn draw(pm: &mut Pixmap, fonts: &Fonts, snap: &Snapshot, icon_pm: &Pixmap, p: Dr
             Phase::Finishing => "Finishing up…",
             _ => "",
         };
-        (hint.to_string(), (0x9C, 0xA3, 0xAF), 0.9)
+        (hint.to_string(), (0x8A, 0x8A, 0x8A), 1.0)
     } else {
-        (snap.text.trim().to_string(), (0xF3, 0xF4, 0xF8), 1.0)
+        (snap.text.trim().to_string(), (0xFA, 0xFA, 0xFA), 1.0)
     };
     let body_px = 15.0 * s;
     // Live text keeps its newest words; messages keep their beginning.
@@ -652,24 +650,7 @@ fn draw(pm: &mut Pixmap, fonts: &Fonts, snap: &Snapshot, icon_pm: &Pixmap, p: Dr
         };
         let bh = min_h + (max_h - min_h) * k;
         let x = bx0 + fi * (bar_w + gap);
-        let mut paint = Paint {
-            anti_alias: true,
-            ..Paint::default()
-        };
-        paint.shader = LinearGradient::new(
-            Point::from_xy(x, cy - max_h / 2.0),
-            Point::from_xy(x, cy + max_h / 2.0),
-            vec![
-                GradientStop::new(0.0, rgba(ar, ag, ab, a)),
-                GradientStop::new(
-                    1.0,
-                    rgba(icon::BRAND_A.0, icon::BRAND_A.1, icon::BRAND_A.2, a),
-                ),
-            ],
-            SpreadMode::Pad,
-            Transform::identity(),
-        )
-        .unwrap_or(Shader::SolidColor(rgba(ar, ag, ab, a)));
+        let paint = solid(rgba(ar, ag, ab, a));
         if let Some(path) = pill(x, cy - bh / 2.0, bar_w, bh) {
             pm.fill_path(
                 &path,
@@ -695,7 +676,7 @@ pub fn preview(
     let w = ((PILL_W + 2.0 * SHADOW) * scale) as u32;
     let h = ((PILL_H + 2.0 * SHADOW) * scale) as u32;
     let mut pm = Pixmap::new(w, h).ok_or_else(|| anyhow::anyhow!("pixmap"))?;
-    pm.fill(Color::from_rgba8(0xE9, 0xEC, 0xF2, 255));
+    pm.fill(Color::from_rgba8(0xED, 0xED, 0xED, 255));
     let state = match phase {
         Phase::Listening => IconState::Listening,
         Phase::Connecting | Phase::Finishing => IconState::Busy,

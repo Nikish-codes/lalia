@@ -157,6 +157,15 @@ impl Capturer {
     }
 }
 
+/// Stream errors after which cpal keeps the stream running: an audio glitch,
+/// an automatic reroute, or no real-time priority. Not worth ending a session.
+fn is_recoverable(kind: cpal::ErrorKind) -> bool {
+    matches!(
+        kind,
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::RealtimeDenied
+    )
+}
+
 /// The human-readable name of a device.
 fn device_name(device: &cpal::Device) -> Option<String> {
     device.description().ok().map(|d| d.name().to_string())
@@ -214,7 +223,20 @@ pub fn start(
     thread::spawn(move || {
         let err_fn = {
             let on_error = on_error.clone();
-            move |e: cpal::Error| on_error(format!("microphone error: {e}"))
+            let mut glitch_logged = false;
+            move |e: cpal::Error| {
+                if is_recoverable(e.kind()) {
+                    // The stream keeps running; some drivers (e.g. AMD mic
+                    // arrays on Windows) report these constantly. Log once
+                    // instead of ending the dictation.
+                    if !glitch_logged {
+                        eprintln!("[lalia] microphone glitch (ignored): {e}");
+                        glitch_logged = true;
+                    }
+                    return;
+                }
+                on_error(format!("microphone error: {e}"))
+            }
         };
         let cap = Capturer::new(in_rate, channels, tx, level_thread);
         let stream = match format {

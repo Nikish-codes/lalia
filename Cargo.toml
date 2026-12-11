@@ -1,6 +1,6 @@
 [package]
 name = "lalia"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "Lalia — system-wide live dictation for Windows and Linux (X11) with a tray icon and settings window, powered by Gemini 3.5 Transcribe Live"
 license = "MIT"

@@ -123,6 +123,9 @@ pub fn run(page: &str) -> anyhow::Result<()> {
 // Look
 // ---------------------------------------------------------------------------
 
+/// A strictly monochrome palette: ink, paper and greys in between.
+/// `accent` is the strongest contrast (white on dark, black on light) and
+/// `on_accent` is what reads on top of it.
 #[derive(Clone, Copy)]
 struct Pal {
     bg: Color32,
@@ -135,7 +138,10 @@ struct Pal {
     text: Color32,
     weak: Color32,
     accent: Color32,
+    on_accent: Color32,
     accent_soft: Color32,
+    selection: Color32,
+    /// Secondary emphasis (icons, quiet states).
     teal: Color32,
     ok: Color32,
     warn: Color32,
@@ -143,41 +149,46 @@ struct Pal {
 }
 
 fn pal(dark: bool) -> Pal {
+    let g = |v: u8| Color32::from_rgb(v, v, v);
     if dark {
         Pal {
-            bg: Color32::from_rgb(0x0F, 0x11, 0x18),
-            side: Color32::from_rgb(0x13, 0x16, 0x20),
-            card: Color32::from_rgb(0x18, 0x1B, 0x26),
-            control: Color32::from_rgb(0x23, 0x27, 0x35),
-            control_hover: Color32::from_rgb(0x2C, 0x31, 0x42),
-            input: Color32::from_rgb(0x11, 0x13, 0x1B),
-            stroke: Color32::from_rgb(0x27, 0x2C, 0x3B),
-            text: Color32::from_rgb(0xE8, 0xEA, 0xF2),
-            weak: Color32::from_rgb(0x98, 0x9F, 0xB4),
-            accent: Color32::from_rgb(0x8B, 0x6C, 0xFF),
-            accent_soft: Color32::from_rgba_unmultiplied(0x8B, 0x6C, 0xFF, 0x26),
-            teal: Color32::from_rgb(0x2B, 0xC4, 0xE4),
-            ok: Color32::from_rgb(0x34, 0xD3, 0x99),
-            warn: Color32::from_rgb(0xFB, 0xBF, 0x24),
-            bad: Color32::from_rgb(0xF8, 0x71, 0x71),
+            bg: g(0x09),
+            side: g(0x0C),
+            card: g(0x11),
+            control: g(0x19),
+            control_hover: g(0x24),
+            input: g(0x0B),
+            stroke: g(0x22),
+            text: g(0xED),
+            weak: g(0x8C),
+            accent: g(0xFA),
+            on_accent: g(0x0A),
+            accent_soft: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 0x12),
+            selection: g(0x3A),
+            teal: g(0xB4),
+            ok: g(0xED),
+            warn: g(0xB4),
+            bad: g(0xED),
         }
     } else {
         Pal {
-            bg: Color32::from_rgb(0xF6, 0xF7, 0xFB),
-            side: Color32::from_rgb(0xEC, 0xEE, 0xF6),
+            bg: g(0xFA),
+            side: g(0xF4),
             card: Color32::WHITE,
-            control: Color32::from_rgb(0xEE, 0xF0, 0xF6),
-            control_hover: Color32::from_rgb(0xE3, 0xE6, 0xF0),
-            input: Color32::from_rgb(0xF8, 0xF9, 0xFC),
-            stroke: Color32::from_rgb(0xE1, 0xE4, 0xEE),
-            text: Color32::from_rgb(0x1B, 0x1E, 0x29),
-            weak: Color32::from_rgb(0x5F, 0x66, 0x7A),
-            accent: Color32::from_rgb(0x6D, 0x4A, 0xFF),
-            accent_soft: Color32::from_rgba_unmultiplied(0x6D, 0x4A, 0xFF, 0x1C),
-            teal: Color32::from_rgb(0x0E, 0x9F, 0xC0),
-            ok: Color32::from_rgb(0x10, 0xA3, 0x6E),
-            warn: Color32::from_rgb(0xC2, 0x84, 0x0C),
-            bad: Color32::from_rgb(0xDC, 0x3C, 0x3C),
+            control: g(0xF1),
+            control_hover: g(0xE6),
+            input: g(0xFA),
+            stroke: g(0xE4),
+            text: g(0x0A),
+            weak: g(0x6B),
+            accent: g(0x0A),
+            on_accent: g(0xFA),
+            accent_soft: Color32::from_rgba_unmultiplied(0x00, 0x00, 0x00, 0x0E),
+            selection: g(0xD4),
+            teal: g(0x52),
+            ok: g(0x0A),
+            warn: g(0x52),
+            bad: g(0x0A),
         }
     }
 }
@@ -227,8 +238,8 @@ fn install_style(ctx: &egui::Context) {
             v.extreme_bg_color = p.input;
             v.faint_bg_color = p.control;
             v.hyperlink_color = p.accent;
-            v.selection.bg_fill = p.accent.gamma_multiply(0.45);
-            v.selection.stroke = Stroke::new(1.0, p.accent);
+            v.selection.bg_fill = p.selection;
+            v.selection.stroke = Stroke::new(1.0, p.text);
             v.window_corner_radius = CornerRadius::same(12);
             v.menu_corner_radius = CornerRadius::same(10);
             v.window_stroke = Stroke::new(1.0, p.stroke);
@@ -249,7 +260,7 @@ fn install_style(ctx: &egui::Context) {
                 w.expansion = 0.0;
             }
             v.widgets.inactive.bg_stroke = Stroke::new(1.0, p.stroke);
-            v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent.gamma_multiply(0.6));
+            v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.weak);
             v.widgets.active.bg_stroke = Stroke::new(1.0, p.accent);
 
             style.spacing.item_spacing = vec2(10.0, 10.0);
@@ -345,21 +356,18 @@ fn toggle(ui: &mut Ui, p: &Pal, on: &mut bool) -> egui::Response {
     let painter = ui.painter();
     painter.rect_filled(rect, CornerRadius::same(12), bg);
     let x = egui::lerp((rect.left() + 12.0)..=(rect.right() - 12.0), t);
-    painter.circle_filled(pos2(x, rect.center().y), 9.0, Color32::WHITE);
+    let knob = lerp_color(Color32::WHITE, p.on_accent, t);
+    painter.circle_filled(pos2(x, rect.center().y), 9.0, knob);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn primary(ui: &mut Ui, p: &Pal, text: &str) -> egui::Response {
     ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .font(semibold(14.0))
-                .color(Color32::WHITE),
-        )
-        .fill(p.accent)
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(10))
-        .min_size(vec2(0.0, 36.0)),
+        egui::Button::new(RichText::new(text).font(semibold(14.0)).color(p.on_accent))
+            .fill(p.accent)
+            .stroke(Stroke::NONE)
+            .corner_radius(CornerRadius::same(10))
+            .min_size(vec2(0.0, 36.0)),
     )
     .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -462,7 +470,7 @@ fn segmented<T: PartialEq + Copy>(
                 for (v, label) in ordered {
                     let sel = *value == *v;
                     let text = RichText::new(*label).size(13.5).color(if sel {
-                        Color32::WHITE
+                        p.on_accent
                     } else {
                         p.text
                     });
@@ -493,15 +501,7 @@ fn level_meter(ui: &mut Ui, p: &Pal, level: f32) {
         let r = egui::Rect::from_min_size(pos2(x, rect.top()), vec2(w, rect.height()));
         let t = i as f32 / (segs - 1) as f32;
         let color = if i < lit {
-            if t < 0.6 {
-                lerp_color(p.teal, p.accent, t / 0.6)
-            } else {
-                lerp_color(
-                    p.accent,
-                    Color32::from_rgb(0xFF, 0x6B, 0x8B),
-                    (t - 0.6) / 0.4,
-                )
-            }
+            lerp_color(p.weak, p.accent, t)
         } else {
             p.control_hover
         };
@@ -513,13 +513,13 @@ fn step_badge(ui: &mut Ui, p: &Pal, n: usize, done: bool) {
     let (rect, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
     let painter = ui.painter();
     if done {
-        painter.circle_filled(rect.center(), 14.0, p.ok);
+        painter.circle_filled(rect.center(), 14.0, p.accent);
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
             ph::CHECK,
             FontId::proportional(15.0),
-            Color32::WHITE,
+            p.on_accent,
         );
     } else {
         painter.circle_filled(rect.center(), 14.0, p.accent_soft);
@@ -1006,7 +1006,7 @@ impl SettingsApp {
             None => (p.weak, "Not running"),
             Some(Phase::Idle) => (p.ok, "Ready"),
             Some(Phase::Connecting) => (p.warn, "Connecting…"),
-            Some(Phase::Listening) => (Color32::from_rgb(0xFF, 0x5C, 0x7F), "Listening"),
+            Some(Phase::Listening) => (p.accent, "Listening"),
             Some(Phase::Finishing) => (p.warn, "Finishing…"),
             Some(Phase::Paused) => (p.weak, "Paused"),
             Some(Phase::NeedsSetup) => (p.warn, "Setup needed"),
@@ -2013,8 +2013,8 @@ impl SettingsApp {
                 if self.confirm_clear {
                     if ui
                         .add(
-                            egui::Button::new(RichText::new("Delete all").color(Color32::WHITE))
-                                .fill(p.bad)
+                            egui::Button::new(RichText::new("Delete all").color(p.on_accent))
+                                .fill(p.accent)
                                 .corner_radius(CornerRadius::same(10))
                                 .min_size(vec2(0.0, 36.0)),
                         )

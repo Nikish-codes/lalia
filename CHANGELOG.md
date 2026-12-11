@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.5.0 — black and white
+
+A quieter, monochrome Lalia, and dictation that no longer stops on a glitchy microphone.
+
+### Fixed
+
+- **"Microphone unavailable" right after pressing the dictate key.** Some
+  microphone drivers (AMD microphone arrays on Windows, for example) report
+  harmless buffer under- and overruns all the time. Lalia used to end the
+  session on the first one. Glitches, automatic audio reroutes and a refused
+  real-time priority are now logged once and recording carries on; real
+  failures (unplugged device, access denied) still stop with a clear message.
+
+### New look
+
+- **New logo**: a white λ speaking a single sound wave on a black tile. No
+  gradients, no gloss. `packaging/lalia.svg` is the vector master and matches
+  the icon drawn in code.
+- **Tray states in monochrome**: black when ready, inverted (white) while
+  listening, grey while connecting, dimmed with pause bars when paused, and a
+  dot when Lalia needs your attention.
+- **Settings window** in pure greys for both dark and light themes: white
+  primary buttons on dark, black on light, and no coloured accents.
+- **Lali** is now a white pebble with an ink outline and grey sound rings, so
+  it reads on both light and dark desktops; the speech bubble and the pill
+  overlay are true black.
+
 ## 0.4.0 — now on Windows
 
 Lalia now runs on **Windows 10 and 11** with everything the Linux version has.

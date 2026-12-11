@@ -12,10 +12,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use tiny_skia::{
-    FillRule, GradientStop, LineCap, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point, Rect,
-    Shader, SpreadMode, Stroke, Transform,
-};
+use tiny_skia::{FillRule, LineCap, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform};
 
 use crate::overlay::{
     accent, draw_text, head_fit, measure, pill, rgba, solid, tail_fit, Fonts, Phase,
@@ -35,12 +32,13 @@ type Rgb = (u8, u8, u8);
 
 fn colors(phase: Phase) -> (Rgb, Rgb) {
     match phase {
-        Phase::Connecting => ((0xFF, 0xB3, 0x47), (0xFF, 0x6B, 0x9A)),
-        Phase::Listening => ((0xFF, 0x5C, 0x8A), (0x8B, 0x5C, 0xF6)),
-        Phase::Finishing => ((0x8B, 0x5C, 0xF6), (0x22, 0xC3, 0xE6)),
-        Phase::Done | Phase::Resumed => ((0x7C, 0x4D, 0xFF), (0x1F, 0xB6, 0xD9)),
-        Phase::Paused => ((0xA3, 0xAA, 0xB8), (0x5B, 0x63, 0x73)),
-        Phase::Error => ((0xF8, 0x71, 0x71), (0xFB, 0x92, 0x3C)),
+        // (body, details): a white pebble with black ink; greyer when quiet.
+        // Details are mid-grey so rings and dots read on light and dark desktops.
+        Phase::Listening | Phase::Done | Phase::Resumed | Phase::Error => {
+            ((0xFA, 0xFA, 0xFA), (0xA0, 0xA0, 0xA0))
+        }
+        Phase::Connecting | Phase::Finishing => ((0xEC, 0xEC, 0xEC), (0x8C, 0x8C, 0x8C)),
+        Phase::Paused => ((0x9A, 0x9A, 0x9A), (0x9A, 0x9A, 0x9A)),
     }
 }
 
@@ -347,7 +345,7 @@ pub fn draw(
         let rr = r * (1.04 + 0.85 * e);
         if let Some(p) = oval(cx, cy, rr, rr) {
             let fade = (1.0 - ring).powf(1.6);
-            let rc = mix(c1, (255, 255, 255), 0.35);
+            let rc = c2;
             stroke_path(
                 pm,
                 &p,
@@ -375,36 +373,13 @@ pub fn draw(
     if let Some(body) = blob(cx, cy, r, sx, sy, |ang| {
         amp * (0.6 * (3.0 * ang + t * 3.1).sin() + 0.4 * (5.0 * ang - t * 4.3).sin())
     }) {
-        let mut paint = Paint {
-            anti_alias: true,
-            ..Paint::default()
-        };
-        paint.shader = LinearGradient::new(
-            Point::from_xy(cx - r, cy - r),
-            Point::from_xy(cx + r, cy + r),
-            vec![
-                GradientStop::new(0.0, rgba(c1.0, c1.1, c1.2, a)),
-                GradientStop::new(1.0, rgba(c2.0, c2.1, c2.2, a)),
-            ],
-            SpreadMode::Pad,
-            Transform::identity(),
-        )
-        .unwrap_or(Shader::SolidColor(rgba(c1.0, c1.1, c1.2, a)));
+        let paint = solid(rgba(c1.0, c1.1, c1.2, a));
         fill(pm, &body, &paint);
+        // An ink outline keeps the white body crisp on light windows too.
+        stroke_path(pm, &body, rgba(0x0A, 0x0A, 0x0A, 0.9 * a), 1.6 * s);
     }
-    // Glossy highlight.
-    if let Some(p) = oval(cx - 0.36 * r, cy - 0.5 * r, 0.3 * r, 0.15 * r) {
-        pm.fill_path(
-            &p,
-            &solid(rgba(255, 255, 255, 0.38 * a)),
-            FillRule::Winding,
-            Transform::from_rotate_at(-28.0, cx - 0.36 * r, cy - 0.5 * r),
-            None,
-        );
-    }
-
     // Face.
-    let ink = (0x23, 0x19, 0x42);
+    let ink = (0x0A, 0x0A, 0x0A);
     let (gx, gy) = anim.gaze;
     let eye_y = cy - 0.08 * r + gy * 0.07 * r - lvl * 0.04 * r;
     let eyes = [cx - 0.33 * r + gx * 0.09 * r, cx + 0.33 * r + gx * 0.09 * r];
@@ -463,13 +438,6 @@ pub fn draw(
         }
     }
 
-    // Cheeks.
-    for ex in [cx - 0.55 * r, cx + 0.55 * r] {
-        if let Some(p) = oval(ex + gx * 0.05 * r, cy + 0.14 * r, 0.13 * r, 0.08 * r) {
-            fill(pm, &p, &solid(rgba(0xFF, 0x8F, 0xB1, 0.6 * a)));
-        }
-    }
-
     // Mouth.
     let mx = cx + gx * 0.06 * r;
     let my = cy + 0.26 * r;
@@ -496,9 +464,6 @@ pub fn draw(
             pb.close();
             if let Some(p) = pb.finish() {
                 fill(pm, &p, &solid(rgba(ink.0, ink.1, ink.2, a)));
-            }
-            if let Some(p) = oval(mx, my + 0.09 * r, 0.07 * r, 0.04 * r) {
-                fill(pm, &p, &solid(rgba(0xFF, 0x7A, 0x9C, a)));
             }
         }
         Phase::Paused => {
@@ -532,7 +497,7 @@ pub fn draw(
             let x = cx + 0.62 * r + i as f32 * 0.24 * r;
             let y = cy - 1.18 * r - bounce - i as f32 * 0.06 * r;
             if let Some(p) = oval(x, y, 0.075 * r, 0.075 * r) {
-                fill(pm, &p, &solid(rgba(c1.0, c1.1, c1.2, 0.95 * a)));
+                fill(pm, &p, &solid(rgba(c2.0, c2.1, c2.2, 0.95 * a)));
             }
         }
     }
@@ -545,11 +510,7 @@ pub fn draw(
             let dist = r * (1.05 + 0.75 * e);
             let size = r * 0.3 * (1.0 - e * 0.85) * if i % 2 == 0 { 1.0 } else { 0.7 };
             if let Some(p) = star(cx + ang.cos() * dist, cy + ang.sin() * dist, size) {
-                let color = if i % 2 == 0 {
-                    (0xFF, 0xE5, 0x8A)
-                } else {
-                    (255, 255, 255)
-                };
+                let color = c2;
                 fill(
                     pm,
                     &p,
@@ -573,7 +534,7 @@ pub fn draw(
                 size,
                 (x, y),
                 "z",
-                ((0x9C, 0xA3, 0xAF), a * fade),
+                ((0x9A, 0x9A, 0x9A), a * fade),
             );
         }
     }
@@ -591,13 +552,13 @@ pub fn draw(
         pb.line_to(bx - 8.0 * s, by + bh / 2.0 + 2.0 * s);
         pb.line_to(bx + 2.0 * s, by + bh / 2.0 + 7.0 * s);
         pb.close();
-        let bubble_fill = solid(rgba(0x16, 0x17, 0x20, 0.94 * ca));
+        let bubble_fill = solid(rgba(0x0A, 0x0A, 0x0A, 0.96 * ca));
         if let Some(p) = pb.finish() {
             fill(pm, &p, &bubble_fill);
         }
         if let Some(p) = rounded(bx, by, bw.max(bh * 0.5), bh, 15.0 * s) {
             fill(pm, &p, &bubble_fill);
-            stroke_path(pm, &p, rgba(255, 255, 255, 0.08 * ca), 1.0 * s);
+            stroke_path(pm, &p, rgba(255, 255, 255, 0.10 * ca), 1.0 * s);
         }
         let ta = ca * smoothstep(0.55, 1.0, anim.caption);
         if ta > 0.01 {
@@ -629,7 +590,7 @@ pub fn draw(
                 14.0 * s,
                 (bx + pad, by + 36.0 * s),
                 &body,
-                ((0xF3, 0xF4, 0xF8), ta),
+                ((0xFA, 0xFA, 0xFA), ta),
             );
         }
     }
