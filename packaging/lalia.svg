@@ -1,21 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <!-- Lalia: a λ (from λαλιά, "speech") speaking two sound waves.
+  <!-- Lalia: a λ (from λαλιά, "speech") speaking one sound wave, white on black.
        Same geometry as src/icon.rs, which draws the tray and window icons. -->
-  <defs>
-    <linearGradient id="bg" x1="20.48" y1="20.48" x2="491.52" y2="491.52" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#7C4DFF"/>
-      <stop offset="1" stop-color="#1FB6D9"/>
-    </linearGradient>
-    <linearGradient id="gloss" x1="0" y1="20.48" x2="0" y2="281.6" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#fff" stop-opacity=".18"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <path d="M131.17 20.48H380.83C449.46 20.48 491.52 62.54 491.52 131.17V380.83C491.52 449.46 449.46 491.52 380.83 491.52H131.17C62.54 491.52 20.48 449.46 20.48 380.83V131.17C20.48 62.54 62.54 20.48 131.17 20.48Z" fill="url(#bg)"/>
-  <path d="M131.17 20.48H380.83C449.46 20.48 491.52 62.54 491.52 131.17V380.83C491.52 449.46 449.46 491.52 380.83 491.52H131.17C62.54 491.52 20.48 449.46 20.48 380.83V131.17C20.48 62.54 62.54 20.48 131.17 20.48Z" fill="url(#gloss)"/>
-  <g fill="none" stroke="#fff" stroke-linecap="round">
-    <path d="M104.96 125.44Q156.16 102.4 181.76 156.16L291.84 396.8M228.86 258.56L130.56 396.8" stroke-width="53.76"/>
-    <path d="M348.7 175.92A84.48 84.48 0 0 1 348.7 305.36" stroke-width="44.08" stroke-opacity=".95"/>
-    <path d="M384.9 132.78A140.8 140.8 0 0 1 384.9 348.5" stroke-width="44.08" stroke-opacity=".6"/>
+  <path d="M131.17 20.48H380.83C449.46 20.48 491.52 62.54 491.52 131.17V380.83C491.52 449.46 449.46 491.52 380.83 491.52H131.17C62.54 491.52 20.48 449.46 20.48 380.83V131.17C20.48 62.54 62.54 20.48 131.17 20.48Z" fill="#0A0A0A" stroke="#FAFAFA" stroke-opacity=".1" stroke-width="2"/>
+  <g fill="none" stroke="#FAFAFA" stroke-width="39.94" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M161.28 130.56L289.28 381.44M225.28 256L153.6 381.44"/>
+    <path d="M341.66 185.08A115.2 115.2 0 0 1 341.66 326.92"/>
   </g>
 </svg>

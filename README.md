@@ -18,7 +18,7 @@ animated buddy — bobs along to your voice and shows the words it hears. There'
 
 ![Lalia settings window](docs/settings.png)
 
-<p align="center"><img src="docs/windows.png" width="720" alt="Lalia on Windows 11"><br><em>On Windows 11</em></p>
+<p align="center"><img src="docs/windows.png" width="720" alt="Lalia on Windows 11"><br><em>Light theme on Windows 11</em></p>
 
 It runs on **Gemini 3.5 Transcribe Live** — the exact model and technique
 Antigravity's record button uses (the Live API's `BidiGenerateContent` +
@@ -87,7 +87,7 @@ Linux packages are built with `./packaging/build-deb.sh` (output in `dist/`).
 
 | Feature | How |
 |---|---|
-| **Tray icon** | Colour shows the state (ready, listening, paused, needs setup). Left-click: settings. Middle-click: pause. Menu: mode, typing, hotkey style, recent dictations, start on login |
+| **Tray icon** | The icon shows the state: black when ready, inverted while listening, dimmed when paused, a dot when it needs you. Left-click: settings. Middle-click: pause. Menu: mode, typing, hotkey style, recent dictations, start on login |
 | **Lali, the dictation buddy** | A small animated character that listens, mouths along, ripples with your voice, thinks, celebrates and naps (paused). Your words unroll in a speech bubble. Click-through, never steals focus. Prefer something quieter? `overlay_style = "pill"` |
 | **Settings window** | Guided setup, all options, searchable history, light and dark themes |
 | **Push-to-talk or toggle** | `activation = "hold"` (default) or `"toggle"` — tap to start/stop |
